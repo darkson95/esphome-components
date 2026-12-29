@@ -892,16 +892,18 @@ void Telegram::addExplanationAndIncrementPos(std::vector<uchar>::iterator &pos,
                                              int len, KindOfData k,
                                              Understanding u, const char *fmt,
                                              ...) {
-  char buf[1024];
-  buf[1023] = 0;
+  if (collect_explanations_) {
+    char buf[1024];
+    buf[1023] = 0;
 
-  va_list args;
-  va_start(args, fmt);
-  vsnprintf(buf, 1023, fmt, args);
-  va_end(args);
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, 1023, fmt, args);
+    va_end(args);
 
-  Explanation e(parsed.size(), len, buf, k, u);
-  explanations.push_back(e);
+    Explanation e(parsed.size(), len, buf, k, u);
+    explanations.push_back(e);
+  }
   parsed.insert(parsed.end(), pos, pos + len);
   pos += len;
 }
@@ -909,6 +911,9 @@ void Telegram::addExplanationAndIncrementPos(std::vector<uchar>::iterator &pos,
 void Telegram::setExplanation(std::vector<uchar>::iterator &pos, int len,
                               KindOfData k, Understanding u, const char *fmt,
                               ...) {
+  if (!collect_explanations_)
+    return;
+
   char buf[1024];
   buf[1023] = 0;
 
@@ -926,6 +931,9 @@ void Telegram::addMoreExplanation(int pos, std::string json) {
 }
 
 void Telegram::addMoreExplanation(int pos, const char *fmt, ...) {
+  if (!collect_explanations_)
+    return;
+
   char buf[1024];
 
   buf[1023] = 0;
@@ -956,6 +964,9 @@ void Telegram::addMoreExplanation(int pos, const char *fmt, ...) {
 
 void Telegram::addSpecialExplanation(int offset, int len, KindOfData k,
                                      Understanding u, const char *fmt, ...) {
+  if (!collect_explanations_)
+    return;
+
   char buf[1024];
   buf[1023] = 0;
 
@@ -1077,7 +1088,7 @@ bool Telegram::parseDLL(std::vector<uchar>::iterator &pos) {
                                 Understanding::FULL, "%02x dll-c (%s)", dll_c,
                                 cType(dll_c).c_str());
 
-  CHECK(8)
+  WMBUS_CHECK(8)
   addAddressMfctFirst(pos);
 
   dll_mfct_b[0] = *(pos + 0);
@@ -1182,7 +1193,7 @@ bool Telegram::parseELL(std::vector<uchar>::iterator &pos) {
   }
 
   if (has_target_mft_address) {
-    CHECK(8);
+    WMBUS_CHECK(8);
     addAddressMfctFirst(pos);
 
     ell_mfct_b[0] = *(pos + 0);
@@ -1493,7 +1504,7 @@ std::string Telegram::toStringFromTPLConfig(int cfg) {
 }
 
 bool Telegram::parseTPLConfig(std::vector<uchar>::iterator &pos) {
-  CHECK(2);
+  WMBUS_CHECK(2);
   uchar cfg1 = *(pos + 0);
   uchar cfg2 = *(pos + 1);
   tpl_cfg = cfg2 << 8 | cfg1;
@@ -1519,7 +1530,7 @@ bool Telegram::parseTPLConfig(std::vector<uchar>::iterator &pos) {
       "%02x%02x tpl-cfg %04x (%s)", cfg1, cfg2, tpl_cfg, info.c_str());
 
   if (has_cfg_ext) {
-    CHECK(1);
+    WMBUS_CHECK(1);
     tpl_cfg_ext = *(pos + 0);
     tpl_kdf_selection = (tpl_cfg_ext >> 4) & 3;
 
@@ -1589,14 +1600,14 @@ bool Telegram::parseTPLConfig(std::vector<uchar>::iterator &pos) {
 }
 
 bool Telegram::parseShortTPL(std::vector<uchar>::iterator &pos) {
-  CHECK(1);
+  WMBUS_CHECK(1);
 
   tpl_acc = *pos;
   addExplanationAndIncrementPos(pos, 1, KindOfData::PROTOCOL,
                                 Understanding::FULL, "%02x tpl-acc-field",
                                 tpl_acc);
 
-  CHECK(1);
+  WMBUS_CHECK(1);
   tpl_sts = *pos;
   tpl_sts_offset = std::distance(frame.begin(), pos);
   addExplanationAndIncrementPos(
@@ -1611,7 +1622,7 @@ bool Telegram::parseShortTPL(std::vector<uchar>::iterator &pos) {
 }
 
 bool Telegram::parseLongTPL(std::vector<uchar>::iterator &pos) {
-  CHECK(8);
+  WMBUS_CHECK(8);
   addAddressIdFirst(pos);
 
   tpl_id_found = true;
@@ -1631,7 +1642,7 @@ bool Telegram::parseLongTPL(std::vector<uchar>::iterator &pos) {
       tpl_id_b[2], tpl_id_b[3], tpl_id_b[3], tpl_id_b[2], tpl_id_b[1],
       tpl_id_b[0]);
 
-  CHECK(2);
+  WMBUS_CHECK(2);
   tpl_mfct_b[0] = *(pos + 0);
   tpl_mfct_b[1] = *(pos + 1);
   tpl_mfct = tpl_mfct_b[1] << 8 | tpl_mfct_b[0];
@@ -1640,14 +1651,14 @@ bool Telegram::parseLongTPL(std::vector<uchar>::iterator &pos) {
                                 Understanding::FULL, "%02x%02x tpl-mfct (%s)",
                                 tpl_mfct_b[0], tpl_mfct_b[1], man.c_str());
 
-  CHECK(1);
+  WMBUS_CHECK(1);
   tpl_version = *(pos + 0);
   tpl_a[4] = *(pos + 0);
   addExplanationAndIncrementPos(pos, 1, KindOfData::PROTOCOL,
                                 Understanding::FULL, "%02x tpl-version",
                                 tpl_version);
 
-  CHECK(1);
+  WMBUS_CHECK(1);
   tpl_type = *(pos + 0);
   tpl_a[5] = *(pos + 0);
   std::string info = mediaType(tpl_type, tpl_mfct);
@@ -1703,7 +1714,7 @@ bool loadFormatBytesFromSignature(uint16_t format_signature,
                                   std::vector<uchar> *format_bytes);
 
 bool Telegram::alreadyDecryptedCBC(std::vector<uchar>::iterator &pos) {
-  CHECK(2);
+  WMBUS_CHECK(2);
   if (*(pos + 0) != 0x2f || *(pos + 1) != 0x2f)
     return false;
   addExplanationAndIncrementPos(
@@ -1767,7 +1778,7 @@ bool Telegram::potentiallyDecrypt(std::vector<uchar>::iterator &pos) {
     }
     // Now the frame from pos and onwards has been decrypted.
 
-    CHECK(2);
+    WMBUS_CHECK(2);
     uchar a = *(pos + 0);
     uchar b = *(pos + 1);
 
@@ -1868,7 +1879,7 @@ bool Telegram::potentiallyDecrypt(std::vector<uchar>::iterator &pos) {
     }
 
     // Now the frame from pos and onwards has been decrypted.
-    CHECK(2);
+    WMBUS_CHECK(2);
     uchar a = *(pos + 0);
     uchar b = *(pos + 1);
     addExplanationAndIncrementPos(
@@ -1962,7 +1973,7 @@ bool Telegram::parse_TPL_78(std::vector<uchar>::iterator &pos) {
 
 bool Telegram::parse_TPL_79(std::vector<uchar>::iterator &pos) {
   // Compact frame
-  CHECK(2);
+  WMBUS_CHECK(2);
   uchar ecrc0 = *(pos + 0);
   uchar ecrc1 = *(pos + 1);
   size_t offset = std::distance(frame.begin(), pos);
@@ -2002,7 +2013,7 @@ bool Telegram::parse_TPL_79(std::vector<uchar>::iterator &pos) {
 
   // 2,3 = crc for payload = hash over both DRH and data bytes. Or is it only
   // over the data bytes?
-  CHECK(2);
+  WMBUS_CHECK(2);
   int ecrc2 = *(pos + 0);
   int ecrc3 = *(pos + 1);
   addExplanationAndIncrementPos(pos, 2, KindOfData::PROTOCOL,
@@ -2036,14 +2047,15 @@ bool Telegram::parse_TPL_7A(std::vector<uchar>::iterator &pos) {
   return true;
 }
 
-bool Telegram::parseTPL(std::vector<uchar>::iterator &pos) {
+bool Telegram::parseTPL(std::vector<uchar>::iterator &pos,
+                        bool addresses_only) {
   int remaining = std::distance(pos, frame.end());
   if (remaining == 0)
     return false;
 
   debug("(wmbus) parseTPL @%d %d\n", std::distance(frame.begin(), pos),
         remaining);
-  CHECK(1);
+  WMBUS_CHECK(1);
   int ci_field = *pos;
   int mfct_specific = isCiFieldManufacturerSpecific(ci_field);
 
@@ -2066,6 +2078,12 @@ bool Telegram::parseTPL(std::vector<uchar>::iterator &pos) {
 
   if (remaining < len + 1 && !mfct_specific)
     return expectedMore(__LINE__);
+
+  if (addresses_only) {
+    if (tpl_ci == CI_Field_Values::TPL_72)
+      return parseLongTPL(pos);
+    return true;
+  }
 
   switch (tpl_ci) {
   case CI_Field_Values::TPL_72:
@@ -2132,7 +2150,8 @@ bool Telegram::parseHeader(std::vector<uchar> &input_frame) {
   return false;
 }
 
-bool Telegram::parseWMBUSHeader(std::vector<uchar> &input_frame) {
+bool Telegram::parseWMBUSHeader(std::vector<uchar> &input_frame,
+                                 bool addresses_only) {
   assert(about.type == FrameType::WMBUS);
 
   bool ok;
@@ -2171,7 +2190,7 @@ bool Telegram::parseWMBUSHeader(std::vector<uchar> &input_frame) {
   if (!ok)
     return true;
 
-  ok = parseTPL(pos);
+  ok = parseTPL(pos, addresses_only);
   if (!ok)
     return true;
 
@@ -2329,6 +2348,11 @@ bool Telegram::parseHAN(std::vector<uchar> &input_frame, MeterKeys *mk,
 }
 
 void Telegram::explainParse(std::string intro, int from) {
+  if (!collect_explanations_) {
+    warning("(wmbus) cannot explain telegram: explanations were not collected\n");
+    return;
+  }
+
   for (auto &p : explanations) {
     // Protocol or content?
     const char *c = p.kind == KindOfData::PROTOCOL ? " " : "C";
@@ -2423,6 +2447,15 @@ std::string renderAnalysisAsJson(std::vector<Explanation> &explanations) {
 
 std::string Telegram::analyzeParse(OutputFormat format, int *content_length,
                                    int *understood_content_length) {
+  if (!collect_explanations_) {
+    *content_length = -1;
+    *understood_content_length = -1;
+    warning("(wmbus) cannot analyze telegram: explanations were not collected\n");
+    if (format == OutputFormat::JSON)
+      return "{\"error\":\"explanations were not collected\"}\n";
+    return "ERROR: explanations were not collected\n";
+  }
+
   int u = 0;
   int l = 0;
 
